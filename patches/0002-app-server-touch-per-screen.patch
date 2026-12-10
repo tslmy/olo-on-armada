@@ -1,0 +1,110 @@
+diff --git a/crates/app_server/src/input_handler.rs b/crates/app_server/src/input_handler.rs
+index 0bd59d9c5..a26c82438 100644
+--- a/crates/app_server/src/input_handler.rs
++++ b/crates/app_server/src/input_handler.rs
+@@ -1387,8 +1387,21 @@ impl<BackendData: Backend> AnvilState<BackendData> {
+         self.touch_output().is_none_or(|o| self.settings.display.touch_for(&crate::desktop::display_key(&o), &o.name()))
+     }
+ 
++    /// The display a touch device is on: the one its udev `WL_OUTPUT`
++    /// names (the connector, as libinput and Weston read it), else
++    /// [`Self::touch_output`]. A device with two touch screens (the AYN
++    /// Thor's DSI-1 and DSI-2) needs each mapped to its own display.
++    pub fn touch_output_for<D: smithay::backend::input::Device>(&self, device: &D) -> Option<smithay::output::Output> {
++        if let Some(name) = touch_device_output(device.syspath()) {
++            if let Some(output) = self.space.outputs().find(|o| o.name() == name) {
++                return Some(output.clone());
++            }
++        }
++        self.touch_output()
++    }
++
+     fn touch_location_transformed<B: InputBackend, E: AbsolutePositionEvent<B>>(&self, evt: &E) -> Option<Point<f64, Logical>> {
+-        let output = self.touch_output()?;
++        let output = self.touch_output_for(&smithay::backend::input::Event::device(evt))?;
+         let output = &output;
+         let output_geometry = self.space.output_geometry(output)?;
+ 
+@@ -1429,11 +1442,11 @@ impl<BackendData: Backend> AnvilState<BackendData> {
+         let Some(touch_location) = self.touch_location_transformed(&evt) else {
+             return;
+         };
+-        self.touch_down(evt.slot(), touch_location, evt.time());
++        self.touch_down(device_slot(&smithay::backend::input::Event::device(&evt), evt.slot()), touch_location, evt.time());
+     }
+ 
+     fn on_touch_up<B: InputBackend>(&mut self, evt: B::TouchUpEvent) {
+-        self.touch_up(evt.slot(), evt.time());
++        self.touch_up(device_slot(&smithay::backend::input::Event::device(&evt), evt.slot()), evt.time());
+     }
+ 
+     fn on_touch_motion<B: InputBackend>(&mut self, evt: B::TouchMotionEvent) {
+@@ -1443,7 +1456,7 @@ impl<BackendData: Backend> AnvilState<BackendData> {
+         let Some(touch_location) = self.touch_location_transformed(&evt) else {
+             return;
+         };
+-        self.touch_motion(evt.slot(), touch_location, evt.time());
++        self.touch_motion(device_slot(&smithay::backend::input::Event::device(&evt), evt.slot()), touch_location, evt.time());
+     }
+ 
+     /// A finger down on the touch screen at `touch_location` (a real one,
+@@ -2738,3 +2751,59 @@ mod deliverable_tests {
+         assert!(super::deliverable(&S::Key { key: 30, pressed: true }, gone));
+     }
+ }
++
++/// A touch device's `WL_OUTPUT` udev property (the connector it is glued
++/// to), looked up once per device and remembered.
++fn touch_device_output(syspath: Option<std::path::PathBuf>) -> Option<String> {
++    use std::collections::HashMap;
++    use std::sync::{Mutex, OnceLock};
++    static CACHE: OnceLock<Mutex<HashMap<std::path::PathBuf, Option<String>>>> = OnceLock::new();
++    let syspath = syspath?;
++    let mut cache = CACHE.get_or_init(Default::default).lock().ok()?;
++    cache
++        .entry(syspath.clone())
++        .or_insert_with(|| {
++            #[cfg(feature = "udev")]
++            {
++                // The property is on the eventN node that udev rules match;
++                // libinput may give that node or its parent (inputN).
++                let read = |p: &std::path::Path| {
++                    smithay::reexports::udev::Device::from_syspath(p).ok().and_then(|d| d.property_value("WL_OUTPUT").map(|v| v.to_string_lossy().into_owned()))
++                };
++                read(&syspath).or_else(|| {
++                    std::fs::read_dir(&syspath).ok()?.flatten().filter(|e| e.file_name().to_string_lossy().starts_with("event")).find_map(|e| read(&e.path()))
++                })
++            }
++            #[cfg(not(feature = "udev"))]
++            {
++                None
++            }
++        })
++        .clone()
++}
++
++/// A finger's slot, made unique across touch screens: every screen numbers
++/// its fingers from 0, so a finger on each of two screens (the AYN Thor's)
++/// would be one slot twice, and the touch pointer's two-finger state then
++/// never ended (every later touch was taken for a second finger: touch
++/// froze). The first touch screen keeps its numbers; each further one
++/// gets 64 of its own.
++fn device_slot<D: smithay::backend::input::Device>(device: &D, slot: input::TouchSlot) -> input::TouchSlot {
++    use std::collections::HashMap;
++    use std::sync::{Mutex, OnceLock};
++    static DEVICES: OnceLock<Mutex<HashMap<String, u32>>> = OnceLock::new();
++    let raw = i32::from(slot);
++    if raw < 0 {
++        return slot;
++    }
++    let key = device.syspath().map(|p| p.to_string_lossy().into_owned()).unwrap_or_else(|| device.name());
++    let Ok(mut devices) = DEVICES.get_or_init(Default::default).lock() else {
++        return slot;
++    };
++    let next = devices.len() as u32;
++    let index = *devices.entry(key).or_insert(next);
++    if index == 0 {
++        return slot;
++    }
++    input::TouchSlot::from(Some(index * 64 + raw as u32))
++}

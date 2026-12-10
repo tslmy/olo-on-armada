@@ -1,0 +1,14 @@
+diff --git a/Cargo.toml b/Cargo.toml
+index c7d4eb027..85da7c47e 100644
+--- a/Cargo.toml
++++ b/Cargo.toml
+@@ -123,6 +123,9 @@ hayro = { path = "vendor/hayro" }
+ brush-interactive = { path = "vendor/brush-interactive" }
+ rust_h265 = { path = "vendor/rust_h265" }
+ velato = { path = "vendor/velato" }
++# olo-on-armada: rav1d 1.1.0 as published lacks src/arm/asm-offsets.h, which
++# its aarch64 assembly includes; vendor/rav1d is that crate with the header.
++rav1d = { path = "vendor/rav1d" }
+ mp4 = { path = "vendor/mp4" }
+ taffy = { path = "vendor/taffy" }
+ 

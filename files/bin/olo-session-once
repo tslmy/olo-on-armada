@@ -1,0 +1,6 @@
+#!/bin/bash
+# Olo's login session entry (olo-on-armada). Autologin goes back to Armada
+# Desktop first, so logging out of Olo, or Olo crashing, lands in Plasma
+# rather than looping into Olo.
+sudo -n /usr/libexec/armada/session-control default-desktop || true
+exec "$HOME/.local/bin/olo-session" "$@"

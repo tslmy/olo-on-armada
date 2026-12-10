@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Switch to Olo
+Comment=Log in to Olo Desktop once; logging out returns to Armada Desktop
+Icon=olo-switch
+Exec=@HOME@/.local/bin/switch-to-olo
+Terminal=false
+Categories=System;

@@ -1,0 +1,21 @@
+#!/bin/bash
+# Switch to Olo Desktop for one login (olo-on-armada). The work is done by a
+# root worker in its own unit, so it survives the desktop it closes.
+set -euo pipefail
+# armada#953: disabling DP after a failed link training resets the SoC. XREAL
+# glasses (EDID maker 0x3647) often fail their first training while SDDM
+# restarts, so refuse with them (or an unreadable EDID) connected.
+for dp in /sys/class/drm/card*-DP-*; do
+    [[ $(cat "$dp/status" 2>/dev/null) == connected ]] || continue
+    maker=$(od -An -tx1 -j8 -N2 "$dp/edid" 2>/dev/null | tr -d ' \n')
+    if [[ -z $maker || $maker == 3647 ]]; then
+        message='Unplug the XREAL glasses first: with them connected, a session switch can reset the Thor (armada#953). Other monitors can stay connected.'
+        echo "$message" >&2
+        if [[ -n ${WAYLAND_DISPLAY:-} ]] && command -v kdialog >/dev/null; then
+            kdialog --error "$message" --title 'Switch to Olo' || true
+        fi
+        exit 1
+    fi
+done
+exec sudo -n systemd-run --collect --quiet --unit="olo-switch-$(date +%s%N)" \
+    /etc/olo/olo-switch-worker "$(id -un)" "$(id -u)"

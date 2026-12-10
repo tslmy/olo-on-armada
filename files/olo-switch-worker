@@ -1,0 +1,43 @@
+#!/bin/bash
+# Root worker for switch-to-olo (olo-on-armada): autologin to Olo once, end the
+# current session, and fall back to Armada Desktop if Olo doesn't come up.
+set -euo pipefail
+user=${1:?user} uid=${2:?uid}
+conf=/etc/sddm.conf.d/zz-holo-autologin.conf
+log() { echo "olo-switch: $*"; }
+
+before=$(pgrep -u "$uid" -x olo-session || true)
+printf '[Autologin]\nSession=olo.desktop\n' > "$conf"
+rm -f /etc/sddm.conf.d/zz-steamos-autologin.conf
+systemctl reset-failed sddm.service 2>/dev/null || true
+
+# Plasma: log out properly, as Armada's own switch to Game Mode does, so its
+# user services end with it; SDDM's Relogin then starts Olo. Anything else
+# (Game Mode, Olo itself): restart SDDM.
+logged_out=no
+if pgrep -u "$uid" -x plasmashell >/dev/null; then
+    if runuser -u "$user" -- env XDG_RUNTIME_DIR="/run/user/$uid" \
+        DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$uid/bus" \
+        qdbus-qt6 org.kde.Shutdown /Shutdown org.kde.Shutdown.logout; then
+        logged_out=yes
+        log "asked Plasma to log out"
+    fi
+fi
+if [[ $logged_out == no ]]; then
+    log "restarting SDDM"
+    systemctl --no-block restart sddm.service
+fi
+
+# Olo's session puts autologin back to Armada Desktop as it starts
+# (olo-session-once). If it hasn't started within a minute, do that here.
+for _ in $(seq 60); do
+    sleep 1
+    now=$(pgrep -u "$uid" -x olo-session || true)
+    if [[ -n $now && $now != "$before" ]]; then
+        log "Olo is up"
+        exit 0
+    fi
+done
+log "Olo did not start within a minute: back to Armada Desktop"
+/usr/libexec/armada/session-control switch-desktop
+exit 1

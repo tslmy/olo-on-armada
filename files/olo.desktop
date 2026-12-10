@@ -1,0 +1,6 @@
+[Desktop Entry]
+Name=Olo Desktop
+Comment=A BeOS-inspired Wayland desktop (one login; logging out returns to Armada Desktop)
+Exec=@HOME@/.local/bin/olo-session-once
+Type=Application
+DesktopNames=Olo;GNOME;

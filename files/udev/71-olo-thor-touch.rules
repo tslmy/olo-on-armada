@@ -1,0 +1,5 @@
+# olo-on-armada: each of the AYN Thor's touch panels is glued to its own
+# display. Olo (patched) and Weston read WL_OUTPUT to send a panel's touches
+# to that connector: top_touchscreen is DSI-2, bottom_touchscreen DSI-1.
+ACTION=="add|change", SUBSYSTEM=="input", KERNEL=="event*", ATTRS{name}=="top_touchscreen", ENV{WL_OUTPUT}="DSI-2"
+ACTION=="add|change", SUBSYSTEM=="input", KERNEL=="event*", ATTRS{name}=="bottom_touchscreen", ENV{WL_OUTPUT}="DSI-1"
