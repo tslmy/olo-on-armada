@@ -114,6 +114,10 @@ build() {
     fi
     rm -f "$stamp"
     echo "  built and installed in ~/.local/bin ($(ls "$HOME"/.local/bin/olo-* | wc -l) programs)"
+    # setup.sh runs Olo's tests, which build into target/debug (~8 GB).
+    # Installs and in-place upgrades use only target/release, so drop it:
+    # the Thor's disk filled up with it.
+    rm -rf "$tree/target/debug"
     # Olo's programs look for fonts the box has and Armada lacks.
     distrobox enter "$box" -- bash -lc "mkdir -p ~/.local/share/fonts/olo && cp -rn /usr/share/fonts/. ~/.local/share/fonts/olo/" || true
     fc-cache -f >/dev/null
