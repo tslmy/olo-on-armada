@@ -1,5 +1,7 @@
 # Olo Desktop on ArmadaOS (AYN Thor)
 
+<img width="200" height="200" alt="image" src="https://github.com/user-attachments/assets/4abb75b0-385e-42f1-a7c2-4b30aaa84183" />
+
 A reproducible install of [Olo](https://github.com/benmyles/olo), a
 BeOS-inspired Wayland desktop, on an AYN Thor running ArmadaOS (atomic
 Fedora 44, aarch64). It does not change the OS image. Olo is built in a Fedora 44
