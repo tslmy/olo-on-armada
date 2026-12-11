@@ -59,9 +59,11 @@ tree_at_commit() {
     for p in $(ls -r "$here"/patches/*.patch); do
         if git apply --check -R "$p" 2>/dev/null; then git apply -R "$p"; fi
     done
+    # The rav1d override (0003) changes Cargo.lock as cargo builds.
+    git -c core.hooksPath=/dev/null checkout --quiet -- Cargo.lock
     if [[ $(git rev-parse HEAD) != "$commit"* ]]; then
         git cat-file -e "$commit^{commit}" 2>/dev/null || git fetch --quiet origin
-        git -c advice.detachedHead=false checkout --quiet "$commit" || die "can't check out $commit (local changes in $tree?)"
+        git -c advice.detachedHead=false -c core.hooksPath=/dev/null checkout --quiet "$commit" || die "can't check out $commit (local changes in $tree?)"
     fi
     echo "  at $(git log -1 --format='%h %cs %s' | cut -c1-80)"
 }

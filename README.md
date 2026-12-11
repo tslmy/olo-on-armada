@@ -52,6 +52,11 @@ automatically and never shows a session menu, so this launcher is the way in.
    in `vendor/rav1d` with that header (`files/rav1d-asm-offsets.h`, from rav1d's
    v1.1.0 tag, BSD-2-Clause), and the patch points Olo's `[patch.crates-io]`
    at it.
+4. `0004`: `~/.config/olo/never-lock` makes `lock_screen()` do nothing, which
+   covers every way Olo locks: before sleep (closing the lid), logind's Lock,
+   display off, being away, the screen saver, the power button, and relocking
+   after a restart. `just auto-lock off` creates it. A lock can't be undone
+   on the Thor without a keyboard.
 
 **libghostty-vt**: Olo vendors no aarch64 glibc build of it, and Zig can't
 build it on the Thor. LLVM takes the Snapdragon's Cortex-X3 for a core with
@@ -91,8 +96,8 @@ caches it in `.build/`, and uploads it. The target is generic ARMv8.
 
 - Olo's lock screen has no on-screen keyboard. If it locks, unlocking needs a
   keyboard and the account password. With `OLO_AUTO_LOCK=off` in `.env`
-  (or `just auto-lock off`), Olo doesn't lock by itself: not when the display
-  turns off, not after the screen saver, not when you're away. Deskbar's Lock
-  still locks.
+  (or `just auto-lock off`), Olo never locks: not on sleep or lid close, not
+  on display off, the screen saver or being away, and not by hand
+  (patch 0004).
 - Builds go to `~/olo/target`, about 26 GB. Olo's `olo-sweep.timer` trims it
   daily.

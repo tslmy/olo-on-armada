@@ -1,0 +1,32 @@
+diff --git a/crates/app_server/src/lock.rs b/crates/app_server/src/lock.rs
+index 0d427b2b3..3e16dcd3b 100644
+--- a/crates/app_server/src/lock.rs
++++ b/crates/app_server/src/lock.rs
+@@ -136,6 +136,15 @@ impl<B: Backend + 'static> AnvilState<B> {
+     /// Lock now (Ctrl+⌘Q, idle, before sleep, logind's Lock). The screen is
+     /// covered at once; the lock screen is started to offer unlocking.
+     pub fn lock_screen(&mut self) {
++        // A device with no keyboard, whose login asks no password (Armada's
++        // autologin on the AYN Thor): a lock there can't be undone at all.
++        // `$XDG_CONFIG_HOME/olo/never-lock` turns every lock off, from any
++        // path (sleep, logind, idle, display off, power button, relock).
++        if never_lock() {
++            info!("not locking: never-lock is set");
++            self.backend_data.wake(None);
++            return;
++        }
+         self.backend_data.wake(None);
+         if !self.lock.locked {
+             info!("locking");
+@@ -378,3 +387,11 @@ impl<B: Backend + 'static> SessionLockHandler for AnvilState<B> {
+         self.lock_guard_focus();
+     }
+ }
++
++/// `$XDG_CONFIG_HOME/olo/never-lock` exists: the screen never locks.
++fn never_lock() -> bool {
++    let base = std::env::var_os("XDG_CONFIG_HOME")
++        .map(std::path::PathBuf::from)
++        .or_else(|| std::env::var_os("HOME").map(|h| std::path::PathBuf::from(h).join(".config")));
++    base.is_some_and(|b| b.join("olo").join("never-lock").exists())
++}

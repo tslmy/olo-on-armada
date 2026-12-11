@@ -1,11 +1,13 @@
 #!/usr/bin/env python3
-"""Olo's automatic locking: `off` or `on`. Run as the user.
+"""Olo's locking: `off` (never locks) or `on` (Olo's own). Run as the user.
 
 Armada logs in automatically and Olo's lock screen has no on-screen keyboard,
-so on a handheld a lock that comes by itself (the display turning off, the
-screen saver, being away) can only be undone with a keyboard. `off` turns
-those off; locking by hand (Deskbar's Lock) still works. Through the running
-app server's IPC when Olo is up, else in ~/.config/olo/app_server.json.
+so on a handheld a lock can only be undone with a keyboard. `off` turns off
+the locks Olo's settings have (display off, screen saver, being away), and
+creates ~/.config/olo/never-lock, which patch 0004 reads: no lock at all,
+also not before sleep (the lid), on logind's Lock or by hand. Settings go
+through the running app server's IPC when Olo is up, else into
+~/.config/olo/app_server.json.
 """
 import glob
 import json
@@ -39,6 +41,15 @@ def main():
     mode = sys.argv[1] if len(sys.argv) > 1 else ''
     if mode not in WANT:
         sys.exit('usage: olo-auto-lock.py off|on')
+    config_dir = os.path.join(os.environ.get('XDG_CONFIG_HOME') or os.path.expanduser('~/.config'), 'olo')
+    flag = os.path.join(config_dir, 'never-lock')
+    if mode == 'off':
+        os.makedirs(config_dir, exist_ok=True)
+        open(flag, 'a').close()
+        print(f'never-lock: {flag}')
+    elif os.path.exists(flag):
+        os.remove(flag)
+        print(f'never-lock: removed {flag}')
     socks = [p for p in glob.glob(f'/run/user/{os.getuid()}/olo-wayland-*.sock') if os.path.basename(p).count('-') == 2]
     if socks:
         path = sorted(socks)[-1]
