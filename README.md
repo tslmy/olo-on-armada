@@ -57,6 +57,16 @@ automatically and never shows a session menu, so this launcher is the way in.
    display off, being away, the screen saver, the power button, and relocking
    after a restart. `just auto-lock off` creates it. A lock can't be undone
    on the Thor without a keyboard.
+5. `0005`: each screen's brightness slider drives its own panel. Olo assumes
+   one built-in panel, so both sliders moved the first backlight it found
+   (the bottom screen's). `files/udev/72-olo-thor-backlight.rules` tells it
+   which backlight lights which connector (`OLO_CONNECTOR`) and which one the
+   brightness keys drive (`OLO_INTERNAL`, the top screen). The second panel is
+   then handled as an external display is. ArmadaOS's `armada-control`
+   re-applies its saved bottom-screen brightness every 2 s, so Olo sets that
+   one through `/etc/olo/olo-bottom-brightness` (`OLO_BRIGHTNESS_HELPER`,
+   run with `sudo -n`). It asks armada-control, which also saves it for
+   Plasma and Game Mode.
 
 **libghostty-vt**: Olo vendors no aarch64 glibc build of it, and Zig can't
 build it on the Thor. LLVM takes the Snapdragon's Cortex-X3 for a core with

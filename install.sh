@@ -127,6 +127,7 @@ host_files() {
     put 755 "$here/files/bin/switch-to-olo" "$HOME/.local/bin/switch-to-olo"
     put 755 "$here/files/bin/olo-session-once" "$HOME/.local/bin/olo-session-once"
     put 755 "$here/files/olo-switch-worker" "$etc/olo-switch-worker" sudo
+    put 755 "$here/files/olo-bottom-brightness" "$etc/olo-bottom-brightness" sudo
     put 644 "$(subst "$here/files/olo.desktop")" "$etc/wayland-sessions/olo.desktop" sudo
     put 644 "$here/files/60-olo-session-dirs.conf" /etc/sddm.conf.d/60-olo-session-dirs.conf sudo
     local launcher icon
@@ -136,7 +137,7 @@ host_files() {
     icon=$(ls "$tree"/data/brand/sizes/olo-logo-on-dark-256.png 2>/dev/null | head -1)
     [[ -z $icon ]] || put 644 "$icon" "$HOME/.local/share/icons/hicolor/256x256/apps/olo-switch.png"
     # Olo's own udev rules (monitor brightness, input power, presence), and
-    # ours: each Thor touch panel to its own display.
+    # ours: each Thor touch panel to its own display, and each backlight.
     local rule changed=no
     for rule in 70-olo-displays 95-olo-input 73-olo-presence; do
         cmp -s "$tree/data/udev/$rule.rules" "/etc/udev/rules.d/$rule.rules" || changed=yes
@@ -144,8 +145,11 @@ host_files() {
     done
     cmp -s "$here/files/udev/71-olo-thor-touch.rules" /etc/udev/rules.d/71-olo-thor-touch.rules || changed=yes
     put 644 "$here/files/udev/71-olo-thor-touch.rules" /etc/udev/rules.d/71-olo-thor-touch.rules sudo
+    cmp -s "$here/files/udev/72-olo-thor-backlight.rules" /etc/udev/rules.d/72-olo-thor-backlight.rules || changed=yes
+    put 644 "$here/files/udev/72-olo-thor-backlight.rules" /etc/udev/rules.d/72-olo-thor-backlight.rules sudo
     if [[ $changed == yes ]]; then
         sudo udevadm control --reload
+        sudo udevadm trigger --action=change --subsystem-match=backlight
         local ev
         for ev in /sys/class/input/event*; do
             case $(cat "$ev/device/name") in *_touchscreen) sudo udevadm trigger --action=change "$ev" ;; esac
@@ -173,7 +177,8 @@ uninstall() {
     fi
     sudo rm -rf "$etc" /etc/sddm.conf.d/60-olo-session-dirs.conf
     sudo rm -f /etc/udev/rules.d/70-olo-displays.rules /etc/udev/rules.d/95-olo-input.rules \
-        /etc/udev/rules.d/73-olo-presence.rules /etc/udev/rules.d/71-olo-thor-touch.rules
+        /etc/udev/rules.d/73-olo-presence.rules /etc/udev/rules.d/71-olo-thor-touch.rules \
+        /etc/udev/rules.d/72-olo-thor-backlight.rules
     sudo udevadm control --reload
     rm -f "$HOME/.local/bin/switch-to-olo" "$HOME/.local/bin/olo-session-once" \
         "$HOME/.local/share/applications/switch-to-olo.desktop" "$HOME/Desktop/switch-to-olo.desktop" \
@@ -207,6 +212,9 @@ status() {
         case $(cat "$ev/device/name") in *_touchscreen)
             echo "touch:             $(cat "$ev/device/name") -> $(udevadm info -q property -p "$ev" | sed -n 's/^WL_OUTPUT=//p')" ;;
         esac
+    done
+    for bl in /sys/class/backlight/*; do
+        echo "backlight:         $(basename "$bl") -> $(udevadm info -q property -p "$bl" | sed -n 's/^OLO_CONNECTOR=//p') $(cat "$bl/brightness")/$(cat "$bl/max_brightness")"
     done
 }
 

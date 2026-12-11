@@ -1,0 +1,38 @@
+#!/usr/bin/python3
+"""Set the Thor's bottom-screen brightness the way ArmadaOS keeps it.
+
+Usage (as root, which Olo gets with `sudo -n`): olo-bottom-brightness RAW MAX
+
+armada-control (root) re-applies its saved bottom-screen brightness every
+2 s, so a plain backlight write is undone. This asks armada-control to set
+it (as Armada's own bottom-screen slider does), which also saves it for
+Plasma and Game Mode. RAW of MAX becomes a percentage, Armada's unit.
+"""
+import json
+import socket
+import sys
+
+SOCKET = '/run/armada/control.sock'
+
+
+def main():
+    try:
+        raw, maximum = int(sys.argv[1]), int(sys.argv[2])
+    except (IndexError, ValueError):
+        sys.exit('usage: olo-bottom-brightness RAW MAX')
+    if maximum <= 0:
+        sys.exit('MAX must be positive')
+    percent = max(0, min(100, round(raw * 100 / maximum)))
+    if raw > 0:
+        percent = max(percent, 1)  # Olo's lowest step stays lit; 0 is off
+    s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    s.settimeout(5)
+    s.connect(SOCKET)
+    s.sendall(json.dumps({'action': 'set_bottom_screen_brightness', 'brightness': percent}).encode() + b'\n')
+    reply = json.loads(s.makefile().readline() or '{}')
+    if not reply.get('ok'):
+        sys.exit(f"armada-control: {reply.get('error', 'no answer')}")
+
+
+if __name__ == '__main__':
+    main()
