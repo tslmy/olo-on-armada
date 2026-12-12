@@ -4,7 +4,7 @@
 Armada logs in automatically and Olo's lock screen has no on-screen keyboard,
 so on a handheld a lock can only be undone with a keyboard. `off` turns off
 the locks Olo's settings have (display off, screen saver, being away), and
-creates ~/.config/olo/never-lock, which patch 0004 reads: no lock at all,
+creates ~/.config/olo/never-lock, which patch 0001 reads: no lock at all,
 also not before sleep (the lid), on logind's Lock or by hand. Settings go
 through the running app server's IPC when Olo is up, else into
 ~/.config/olo/app_server.json.

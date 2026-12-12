@@ -54,13 +54,15 @@ tree_at_commit() {
         distrobox enter "$box" -- bash -lc "git clone '$repo' '$tree' && cd '$tree' && git lfs install --local && git lfs pull"
     fi
     cd "$tree"
-    # Take our patches back out (newest first), so the tree is Olo's own.
-    local p
-    for p in $(ls -r "$here"/patches/*.patch); do
-        if git apply --check -R "$p" 2>/dev/null; then git apply -R "$p"; fi
-    done
-    # The rav1d override (0003) changes Cargo.lock as cargo builds.
-    git -c core.hooksPath=/dev/null checkout --quiet -- Cargo.lock
+    # Make the tree Olo's own again: drop whatever our patches (this
+    # version's or an older one's) changed in tracked files, and Cargo.lock's
+    # edits from building. Untracked files stay (target/, the aarch64
+    # libghostty-vt), except vendor/rav1d, which olo-on-armada used to add
+    # by hand and Olo now ships itself.
+    git -c core.hooksPath=/dev/null checkout --quiet -- .
+    if [[ -d vendor/rav1d ]] && ! git ls-files --error-unmatch vendor/rav1d/Cargo.toml >/dev/null 2>&1; then
+        rm -rf vendor/rav1d
+    fi
     if [[ $(git rev-parse HEAD) != "$commit"* ]]; then
         git cat-file -e "$commit^{commit}" 2>/dev/null || git fetch --quiet origin
         git -c advice.detachedHead=false -c core.hooksPath=/dev/null checkout --quiet "$commit" || die "can't check out $commit (local changes in $tree?)"
@@ -71,21 +73,6 @@ tree_at_commit() {
 patch_tree() {
     say "Patches"
     cd "$tree"
-    # rav1d 1.1.0 as published lacks src/arm/asm-offsets.h; Olo builds it from
-    # vendor/rav1d, the published crate (Cargo's download, else crates.io's) plus it.
-    if [[ ! -f vendor/rav1d/src/arm/asm-offsets.h ]]; then
-        local crate
-        crate=$(ls "$HOME"/.cargo/registry/cache/*/rav1d-1.1.0.crate 2>/dev/null | head -1)
-        if [[ -z $crate ]]; then
-            crate=$(mktemp --suffix=.crate)
-            curl -fsSL https://static.crates.io/crates/rav1d/rav1d-1.1.0.crate -o "$crate"
-        fi
-        echo "1932f060d5e7bd49dc9f8b272c1dc5e9ce0ffe141c28be900265d3989b36c9ed  $crate" | sha256sum -c --quiet - || die "rav1d crate checksum mismatch"
-        rm -rf vendor/rav1d && mkdir -p vendor/rav1d
-        tar -xzf "$crate" -C vendor/rav1d --strip-components=1
-        install -m 644 "$here/files/rav1d-asm-offsets.h" vendor/rav1d/src/arm/asm-offsets.h
-        echo "  vendor/rav1d: rav1d 1.1.0 with src/arm/asm-offsets.h"
-    fi
     for p in "$here"/patches/*.patch; do
         git apply "$p" && echo "  applied $(basename "$p")"
     done
