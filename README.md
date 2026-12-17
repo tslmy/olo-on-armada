@@ -101,6 +101,15 @@ caches it in `.build/`, and uploads it. The target is generic ARMv8.
 
 ## Notes
 
+- External displays over USB-C DisplayPort work as an extended desktop. Olo
+  puts a new one to the right of the main screen and remembers its position
+  and mode per monitor. If the monitor says "no signal", the mode may be too
+  fast for the link: the kernel accepted 4K60 (9.6 Gbps even at 6 bits per
+  colour) on 2 lanes of HBR2, which carry 8.6 Gbps. 4 lanes carry 17.3.
+  - On a Dell U3223QE, set USB-C Prioritization to High Resolution: High Data
+    Speed leaves DisplayPort 2 lanes. Seen working at 4K60 that way.
+  - Or choose a lower mode in Olo's display settings. 4K30 fits 2 lanes.
+  - The link trained at HBR2, not HBR3, on the ArmadaOS test image used here.
 - Olo's lock screen has no on-screen keyboard. If it locks, unlocking needs a
   keyboard and the account password. With `OLO_AUTO_LOCK=off` in `.env`
   (or `just auto-lock off`), Olo never locks: not on sleep or lid close, not
