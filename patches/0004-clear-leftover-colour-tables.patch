@@ -1,0 +1,27 @@
+diff --git a/smithay/smithay/src/backend/drm/device/atomic.rs b/smithay/smithay/src/backend/drm/device/atomic.rs
+index 59d867e7..ed6c9862 100644
+--- a/smithay/smithay/src/backend/drm/device/atomic.rs
++++ b/smithay/smithay/src/backend/drm/device/atomic.rs
+@@ -255,6 +255,22 @@ impl AtomicDrmDevice {
+                     req.add_raw_property(id.into(), prop, value);
+                 },
+             );
++            // Olo: and the colour tables the last DRM master left on it.
++            // msm's external-display mixers have no colour hardware, so a
++            // display given a CRTC that still held a gamma table was
++            // refused its mode and stayed dark (the AYN Thor, 2026-12-16).
++            // Only one that holds something is named (see above).
++            let Ok(props) = self.fd.get_properties(*crtc) else {
++                continue;
++            };
++            let (handles, values) = props.as_props_and_values();
++            for name in ["DEGAMMA_LUT", "CTM", "GAMMA_LUT"] {
++                if let Ok(prop) = prop_mapping.crtc_prop_handle(*crtc, name)
++                    && handles.iter().zip(values).any(|(&h, &v)| h == prop && v != 0)
++                {
++                    req.add_raw_property((*crtc).into(), prop, 0);
++                }
++            }
+         }
+         self.fd
+             .atomic_commit(AtomicCommitFlags::ALLOW_MODESET, req)

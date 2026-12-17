@@ -33,6 +33,7 @@ automatically and never shows a session menu, so this launcher is the way in.
 | `just auto-lock off\|on` | Whether Olo locks by itself |
 | `just status` | What's installed, autologin, touch mapping |
 | `just test` | Touch on both screens and the controller, inside a running Olo session (sudo) |
+| `just test-cursor` | The pointer shows everywhere on an external display (sudo) |
 | `just uninstall` / `just purge` | Take Olo off the login screen / also remove the box and build |
 | `just ghostty-vt` | Build libghostty-vt for aarch64 here (`install` does this) |
 
@@ -40,35 +41,29 @@ automatically and never shows a session menu, so this launcher is the way in.
 
 **Olo** (`patches/`):
 
-1. `0001`: `.cargo/config.toml` passes `-Clinker-features=-lld`, which
-   nightly rustc rejects on aarch64 (it is unstable there, and rustc doesn't
-   use LLD there anyway). Dropped for aarch64 only.
-2. `0002`: touch on more than one screen. Olo sent every touchscreen to one
-   display (the eDP one, else the first). Now a touch device goes to the
-   output its udev `WL_OUTPUT` names. Finger slots are also kept apart per
-   device. Before, a finger on each of the Thor's two panels was "slot 0"
-   twice, the two-finger state never ended, and every later touch was
-   ignored (touch froze).
-3. `0003`: rav1d 1.1.0 as published lacks `src/arm/asm-offsets.h`, which its
-   aarch64 assembly includes. `install.sh` puts the crate (checksum-checked)
-   in `vendor/rav1d` with that header (`files/rav1d-asm-offsets.h`, from rav1d's
-   v1.1.0 tag, BSD-2-Clause), and the patch points Olo's `[patch.crates-io]`
-   at it.
-4. `0004`: `~/.config/olo/never-lock` makes `lock_screen()` do nothing, which
-   covers every way Olo locks: before sleep (closing the lid), logind's Lock,
-   display off, being away, the screen saver, the power button, and relocking
-   after a restart. `just auto-lock off` creates it. A lock can't be undone
-   on the Thor without a keyboard.
-5. `0005`: each screen's brightness slider drives its own panel. Olo assumes
-   one built-in panel, so both sliders moved the first backlight it found
-   (the bottom screen's). `files/udev/72-olo-thor-backlight.rules` tells it
-   which backlight lights which connector (`OLO_CONNECTOR`) and which one the
-   brightness keys drive (`OLO_INTERNAL`, the top screen). The second panel is
-   then handled as an external display is. ArmadaOS's `armada-control`
-   re-applies its saved bottom-screen brightness every 2 s, so Olo sets that
-   one through `/etc/olo/olo-bottom-brightness` (`OLO_BRIGHTNESS_HELPER`,
-   run with `sudo -n`). It asks armada-control, which also saves it for
-   Plasma and Game Mode.
+1. `0001`: `~/.config/olo/never-lock` makes `lock_screen()` do nothing, which
+   covers every way Olo locks. Olo's own setting ("never lock by itself")
+   leaves locking by hand, by logind and after a restart. `just auto-lock off`
+   sets both. A lock can't be undone on the Thor without a keyboard.
+2. `0002`: ArmadaOS's `armada-control` re-applies its saved bottom-screen
+   brightness every 2 s, so Olo sets that one through
+   `/etc/olo/olo-bottom-brightness` (udev's `OLO_BRIGHTNESS_HELPER`, run with
+   `sudo -n`). It asks armada-control, which also saves it for Plasma and Game
+   Mode.
+3. `0003`: the pointer on an external display. Planes keep the stacking order
+   (`zpos`) the last session gave them, and Olo never set it. The desktop's
+   plane was left at 255 and the cursor plane at 0, so the pointer was under the
+   desktop wherever the 512x512 cursor plane fits on the display: all but the
+   right and bottom edges, where Olo draws the pointer into the frame instead.
+   Now each commit puts the cursor plane on top. `just test-cursor` checks it.
+4. `0004`: an external display that stayed dark unless Olo was started from
+   Game Mode. A gamma table left on its CRTC needs colour hardware, which the
+   Thor's mixers for external displays lack, so its mode was refused. Olo now
+   clears leftover colour tables when it takes the displays over.
+
+Olo has since taken in what earlier patches here did: building on aarch64,
+touch on two screens (`WL_OUTPUT`), and a backlight for each panel
+(`OLO_CONNECTOR`, `OLO_INTERNAL`). The udev rules for those are still ours.
 
 **libghostty-vt**: Olo vendors no aarch64 glibc build of it, and Zig can't
 build it on the Thor. LLVM takes the Snapdragon's Cortex-X3 for a core with

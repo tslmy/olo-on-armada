@@ -1,0 +1,27 @@
+diff --git a/crates/system/src/backlight.rs b/crates/system/src/backlight.rs
+index 8081367f..ddd28edc 100644
+--- a/crates/system/src/backlight.rs
++++ b/crates/system/src/backlight.rs
+@@ -200,6 +200,22 @@ impl Backlight {
+     }
+ 
+     pub fn set_raw(&self, raw: u32) -> Result<()> {
++        // (olo-on-armada) A backlight another service owns (ArmadaOS's
++        // armada-control re-applies the Thor's bottom screen's): udev's
++        // `OLO_BRIGHTNESS_HELPER` names a root program, run with
++        // `sudo -n HELPER RAW MAX`, that sets it through that service.
++        let record = std::fs::read_to_string(format!("/run/udev/data/+backlight:{}", self.name)).unwrap_or_default();
++        if let Some(helper) = record.lines().find_map(|l| l.strip_prefix("E:OLO_BRIGHTNESS_HELPER=")).filter(|h| !h.is_empty()) {
++            let out = std::process::Command::new("sudo")
++                .args(["-n", helper, &raw.min(self.max).to_string(), &self.max.to_string()])
++                .stdin(std::process::Stdio::null())
++                .output()
++                .map_err(|e| crate::Error::Failure(format!("{helper}: {e}")))?;
++            if !out.status.success() {
++                return Err(crate::Error::Failure(format!("{helper}: {}", String::from_utf8_lossy(&out.stderr).trim())));
++            }
++            return Ok(());
++        }
+         let conn = bus::system()?;
+         let set =
+             |session: &str| bus::call::<_, ()>(conn, "org.freedesktop.login1", session, "org.freedesktop.login1.Session", "SetBrightness", &(self.subsystem, self.name.as_str(), raw.min(self.max)));
