@@ -1,3 +1,19 @@
+diff --git a/smithay/README.md b/smithay/README.md
+index 4e480854..5f4bf648 100644
+--- a/smithay/README.md
++++ b/smithay/README.md
+@@ -49,6 +49,11 @@ What Olo changed, so far (see "Every frame on time" in
+   all when the pointer is wholly off the display. apple-drm's overlay
+   plane standing in for a cursor plane refused one hanging off the
+   display with EINVAL.
++- Every commit of a cursor plane puts it at the top of its `zpos`, where
++  the driver lets that be set. Planes keep the order the last DRM master
++  gave them, and upstream only reads it. On an AYN Thor (msm) an earlier
++  session had left the primary planes at 255 and the cursor planes at 0,
++  so the pointer was under the desktop.
+ - `DrmCompositor::cursor_plane`: the cursor plane and where it is in
+   the newest frame (rendered, queued, flipping or shown), so
+   app_server's input thread can move it while the loop is held.
 diff --git a/smithay/smithay/src/backend/drm/device/atomic.rs b/smithay/smithay/src/backend/drm/device/atomic.rs
 index e9b0697c..59d867e7 100644
 --- a/smithay/smithay/src/backend/drm/device/atomic.rs
@@ -46,7 +62,7 @@ index e9b0697c..59d867e7 100644
          dev.old_state = old_state;
          trace!("Mapping: {:#?}", mapping);
 diff --git a/smithay/smithay/src/backend/drm/mod.rs b/smithay/smithay/src/backend/drm/mod.rs
-index 6337a654..4dc02d7c 100644
+index 6337a654..66a9edde 100644
 --- a/smithay/smithay/src/backend/drm/mod.rs
 +++ b/smithay/smithay/src/backend/drm/mod.rs
 @@ -184,8 +184,16 @@ fn planes(
@@ -67,16 +83,15 @@ index 6337a654..4dc02d7c 100644
              let formats = plane_formats(dev, plane)?;
              let size_hints = plane_size_hints(dev, plane)?;
              let plane_info = PlaneInfo {
-@@ -307,6 +315,40 @@ fn plane_zpos(dev: &(impl ControlDevice + DevPath), plane: plane::Handle) -> Res
+@@ -307,6 +315,56 @@ fn plane_zpos(dev: &(impl ControlDevice + DevPath), plane: plane::Handle) -> Res
      Ok(None)
  }
  
 +/// Olo: the top of a cursor plane's `zpos`, where it can be set; None
 +/// where the driver fixes it (i915, amdgpu) or has none. Planes keep the
-+/// `zpos` the last DRM master gave them: gamescope raises a display's
-+/// primary plane to 1, and with msm's cursor plane still at 0 the pointer
-+/// was under the desktop, gone wherever the plane held it (the AYN Thor,
-+/// 2026-12-16). So each commit of a cursor plane sets it.
++/// `zpos` the last DRM master gave them: with msm's primary planes left
++/// at 255 and its cursor planes at 0, the pointer was under the desktop,
++/// gone wherever the plane held it (the AYN Thor, 2026-12-16). So each commit of a cursor plane sets it.
 +fn cursor_top_zpos(dev: &(impl ControlDevice + DevPath), plane: plane::Handle) -> Result<Option<u64>, DrmError> {
 +    let access = |errmsg, source| {
 +        DrmError::Access(AccessError {
@@ -93,16 +108,33 @@ index 6337a654..4dc02d7c 100644
 +            .get_property(id)
 +            .map_err(|e| access("Failed to get property info", e))?;
 +        if info.name().to_str() == Ok("zpos") {
-+            return Ok(match info.value_type() {
-+                _ if !info.mutable() => None,
-+                drm::control::property::ValueType::UnsignedRange(_, max) => Some(max),
-+                // (drm-rs takes a range from 0 to 1 for a boolean.)
-+                drm::control::property::ValueType::Boolean => Some(1),
-+                _ => None,
-+            });
++            return Ok(top_of_zpos(info.mutable(), &info.value_type()));
 +        }
 +    }
 +    Ok(None)
++}
++
++/// The highest value a `zpos` property takes, if it can be set.
++fn top_of_zpos(mutable: bool, kind: &drm::control::property::ValueType) -> Option<u64> {
++    use drm::control::property::ValueType;
++    match kind {
++        _ if !mutable => None,
++        ValueType::UnsignedRange(_, max) => Some(*max),
++        // (drm-rs takes a range from 0 to 1 for a boolean.)
++        ValueType::Boolean => Some(1),
++        _ => None,
++    }
++}
++
++#[test]
++fn only_a_settable_zpos_has_a_top() {
++    use drm::control::property::ValueType;
++    // msm's, which the last DRM master may have left at any value.
++    assert_eq!(top_of_zpos(true, &ValueType::UnsignedRange(0, 255)), Some(255));
++    assert_eq!(top_of_zpos(true, &ValueType::Boolean), Some(1));
++    // Fixed by the driver, or not a range: never written.
++    assert_eq!(top_of_zpos(false, &ValueType::UnsignedRange(2, 2)), None);
++    assert_eq!(top_of_zpos(true, &ValueType::Unknown), None);
 +}
 +
  fn plane_formats(dev: &(impl ControlDevice + DevPath), plane: plane::Handle) -> Result<FormatSet, DrmError> {

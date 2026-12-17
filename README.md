@@ -105,6 +105,6 @@ caches it in `.build/`, and uploads it. The target is generic ARMv8.
   keyboard and the account password. With `OLO_AUTO_LOCK=off` in `.env`
   (or `just auto-lock off`), Olo never locks: not on sleep or lid close, not
   on display off, the screen saver or being away, and not by hand
-  (patch 0004).
+  (patch 0001).
 - Builds go to `~/olo/target`, about 26 GB. Olo's `olo-sweep.timer` trims it
   daily.

@@ -1,0 +1,58 @@
+diff --git a/crates/system/src/backlight.rs b/crates/system/src/backlight.rs
+index ce13267ca..8e5fe09f5 100644
+--- a/crates/system/src/backlight.rs
++++ b/crates/system/src/backlight.rs
+@@ -184,6 +184,22 @@ impl Backlight {
+     }
+ 
+     pub fn set_raw(&self, raw: u32) -> Result<()> {
++        // olo-on-armada: a backlight another service owns (ArmadaOS's
++        // armada-control re-applies the AYN Thor's bottom screen's every
++        // 2 s, undoing a plain write). udev's `OLO_BRIGHTNESS_HELPER` names
++        // a root program, run as `sudo -n HELPER RAW MAX`, that sets it
++        // through that service.
++        if let Some(helper) = brightness_helper(Path::new("/run/udev/data"), &self.name) {
++            let out = std::process::Command::new("sudo")
++                .args(["-n", helper.as_str(), &raw.min(self.max).to_string(), &self.max.to_string()])
++                .stdin(std::process::Stdio::null())
++                .output()
++                .map_err(|e| zbus::Error::Failure(format!("{helper}: {e}")))?;
++            if !out.status.success() {
++                return Err(zbus::Error::Failure(format!("{helper}: {}", String::from_utf8_lossy(&out.stderr).trim())));
++            }
++            return Ok(());
++        }
+         let conn = bus::system()?;
+         let set =
+             |session: &str| bus::call::<_, ()>(conn, "org.freedesktop.login1", session, "org.freedesktop.login1.Session", "SetBrightness", &(self.subsystem, self.name.as_str(), raw.min(self.max)));
+@@ -199,10 +215,30 @@ impl Backlight {
+     }
+ }
+ 
++/// olo-on-armada: a backlight's `OLO_BRIGHTNESS_HELPER`, from its udev record.
++fn brightness_helper(data: &Path, name: &str) -> Option<String> {
++    let record = std::fs::read_to_string(data.join(format!("+backlight:{name}"))).ok()?;
++    record.lines().find_map(|l| l.strip_prefix("E:OLO_BRIGHTNESS_HELPER=")).filter(|v| v.starts_with('/')).map(str::to_owned)
++}
++
+ #[cfg(test)]
+ mod tests {
+     use super::*;
+ 
++    #[test]
++    fn brightness_helper_from_udev_record() {
++        let data = std::env::temp_dir().join(format!("olo-bl-helper-{}", std::process::id()));
++        std::fs::create_dir_all(&data).unwrap();
++        std::fs::write(data.join("+backlight:bottom"), "I:1\nE:OLO_CONNECTOR=DSI-1\nE:OLO_BRIGHTNESS_HELPER=/etc/olo/olo-bottom-brightness\n").unwrap();
++        std::fs::write(data.join("+backlight:top"), "E:OLO_CONNECTOR=DSI-2\nE:OLO_INTERNAL=1\n").unwrap();
++        std::fs::write(data.join("+backlight:odd"), "E:OLO_BRIGHTNESS_HELPER=relative\n").unwrap();
++        assert_eq!(brightness_helper(&data, "bottom").as_deref(), Some("/etc/olo/olo-bottom-brightness"));
++        assert_eq!(brightness_helper(&data, "top"), None);
++        assert_eq!(brightness_helper(&data, "odd"), None);
++        assert_eq!(brightness_helper(&data, "missing"), None);
++        std::fs::remove_dir_all(&data).unwrap();
++    }
++
+     #[test]
+     fn perceptual_curve() {
+         assert_eq!(to_raw(0.0, 500), 0);
