@@ -1,5 +1,4 @@
-# AYN Thor: which DSI panel each backlight lights (Olo reads OLO_CONNECTOR and OLO_INTERNAL;
-# patch 0002 reads OLO_BRIGHTNESS_HELPER).
+# AYN Thor: which DSI panel each backlight lights (Olo reads these; the helper is patch 0002's).
 # ae96000.dsi is the top screen (DSI-2), the main display, whose backlight
 # the brightness keys drive. ae94000.dsi is the bottom one (DSI-1), whose
 # brightness ArmadaOS's armada-control owns (it re-applies its saved value

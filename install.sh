@@ -54,18 +54,21 @@ tree_at_commit() {
         distrobox enter "$box" -- bash -lc "git clone '$repo' '$tree' && cd '$tree' && git lfs install --local && git lfs pull"
     fi
     cd "$tree"
-    # Make the tree Olo's own again: drop whatever our patches (this
-    # version's or an older one's) changed in tracked files, and Cargo.lock's
-    # edits from building. Untracked files stay (target/, the aarch64
-    # libghostty-vt), except vendor/rav1d, which olo-on-armada used to add
-    # by hand and Olo now ships itself.
-    git -c core.hooksPath=/dev/null checkout --quiet -- .
-    if [[ -d vendor/rav1d ]] && ! git ls-files --error-unmatch vendor/rav1d/Cargo.toml >/dev/null 2>&1; then
-        rm -rf vendor/rav1d
-    fi
+    # Take our patches back out (newest first), so the tree is Olo's own:
+    # the ones applied here last time, which an update may have dropped.
+    local p applied
+    applied=$(git rev-parse --git-path olo-on-armada)
+    [[ -d $applied ]] || applied=$here/patches
+    for p in $(ls -r "$applied"/*.patch 2>/dev/null); do
+        if git apply --check -R "$p" 2>/dev/null; then git apply -R "$p"; fi
+    done
+    # Until December 2026 this put rav1d there itself; Olo has its own now.
+    if [[ -d vendor/rav1d && -z $(git ls-files vendor/rav1d | head -1) ]]; then rm -rf vendor/rav1d; fi
+    # Checked out in the box, which has Git LFS (Armada doesn't).
+    distrobox enter "$box" -- bash -lc "cd '$tree' && git -c core.hooksPath=/dev/null checkout --quiet -- Cargo.lock"
     if [[ $(git rev-parse HEAD) != "$commit"* ]]; then
         git cat-file -e "$commit^{commit}" 2>/dev/null || git fetch --quiet origin
-        git -c advice.detachedHead=false -c core.hooksPath=/dev/null checkout --quiet "$commit" || die "can't check out $commit (local changes in $tree?)"
+        distrobox enter "$box" -- bash -lc "cd '$tree' && git -c advice.detachedHead=false -c core.hooksPath=/dev/null checkout --quiet '$commit' && git lfs pull" || die "can't check out $commit (local changes in $tree?)"
     fi
     echo "  at $(git log -1 --format='%h %cs %s' | cut -c1-80)"
 }
@@ -73,8 +76,13 @@ tree_at_commit() {
 patch_tree() {
     say "Patches"
     cd "$tree"
+    local p applied
+    applied=$(git rev-parse --git-path olo-on-armada)
+    rm -rf "$applied" && mkdir -p "$applied"
     for p in "$here"/patches/*.patch; do
-        git apply "$p" && echo "  applied $(basename "$p")"
+        git apply "$p" || die "$(basename "$p") doesn't apply to Olo $commit"
+        cp "$p" "$applied/"
+        echo "  applied $(basename "$p")"
     done
     # libghostty-vt for aarch64 glibc: Olo vendors none, and Zig can't build
     # it on the Thor (it takes the Cortex-X3 for an SVE core). `just
@@ -88,22 +96,31 @@ patch_tree() {
 
 build() {
     say "Building in the '$box' distrobox (log: $log)"
-    local stamp
-    stamp=$(mktemp)
-    # Olo's own setup: its build dependencies, its pinned nightly Rust, Git
-    # LFS files, then a release build installed into ~/.local/bin. Its last
-    # step (the login screen's entry) can't be done from inside the box and
-    # says so; that entry is ours (below), so only the binaries count here.
-    distrobox enter "$box" -- bash -lc "cd '$tree' && tools/setup.sh" > "$log" 2>&1 || true
-    if [[ ! $HOME/.local/bin/olo-app-server -nt $stamp ]] && ! grep -q 'built, and installed in ~/.local/bin' "$log"; then
+    cd "$tree"
+    : > "$log"
+    # What Olo's tools/setup.sh does to build, without its host side (which
+    # layers packages on an atomic system): build dependencies, Olo's
+    # pinned nightly Rust.
+    distrobox enter "$box" -- bash -lc "cd '$tree' && set -e
+        missing=\$(bash tools/setup.sh --missing build run dev)
+        [ -z \"\$missing\" ] || sudo dnf install -y \$missing
+        command -v rustup >/dev/null || [ -x ~/.cargo/bin/rustup ] || { sudo dnf install -y rustup; rustup-init -y --profile minimal --default-toolchain none --no-modify-path; }
+        PATH=\$HOME/.cargo/bin:\$PATH rustup toolchain install" >> "$log" 2>&1 ||
+        { tail -n 30 "$log" >&2; die "the build's dependencies didn't install (above; whole log in $log)"; }
+    # Olo's own build and install into ~/.local/bin: on the host, building in
+    # the box (files/toolbox). It checks the host has the libraries first.
+    local shim
+    shim=$(mktemp -d)
+    install -m 755 "$here/files/toolbox" "$shim/toolbox"
+    if ! PATH="$shim:$PATH" OLO_TOOLBOX="$box" OLO_SKIP_UI_LINT=1 SESSIONS="$etc/wayland-sessions" tools/install-session.sh >> "$log" 2>&1; then
         tail -n 30 "$log" >&2
         die "the build failed (above; whole log in $log)"
     fi
-    rm -f "$stamp"
+    rm -rf "$shim"
+    # (Else Olo's own updater would look for a real toolbox of that name.)
+    rm -f "$HOME/.local/share/olo/toolbox"
+    tools/dev/sweep --install > /dev/null || true
     echo "  built and installed in ~/.local/bin ($(ls "$HOME"/.local/bin/olo-* | wc -l) programs)"
-    # setup.sh runs Olo's tests, which build into target/debug (~8 GB).
-    # Installs and in-place upgrades use only target/release, so drop it:
-    # the Thor's disk filled up with it.
     rm -rf "$tree/target/debug"
     # Olo's programs look for fonts the box has and Armada lacks.
     distrobox enter "$box" -- bash -lc "mkdir -p ~/.local/share/fonts/olo && cp -rn /usr/share/fonts/. ~/.local/share/fonts/olo/" || true

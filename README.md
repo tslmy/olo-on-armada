@@ -33,36 +33,36 @@ automatically and never shows a session menu, so this launcher is the way in.
 | `just auto-lock off\|on` | Whether Olo locks by itself |
 | `just status` | What's installed, autologin, touch mapping |
 | `just test` | Touch on both screens and the controller, inside a running Olo session (sudo) |
+| `just test-cursor` | The pointer shows everywhere on an external display (sudo) |
 | `just uninstall` / `just purge` | Take Olo off the login screen / also remove the box and build |
 | `just ghostty-vt` | Build libghostty-vt for aarch64 here (`install` does this) |
 
 ## What it changes
 
-**Olo** (`patches/`). Pinned to the release v2026.12.12, which already has
-what earlier versions of this repo patched in: aarch64 builds without
-`-Clinker-features=-lld` (Olo now links with mold), rav1d's missing ARM header
-(`vendor/rav1d`), touch on each of several screens (benmyles/olo#26: a touch
-device goes to the output its udev `WL_OUTPUT` names, and contacts stay with
-the device that started them), and a brightness slider per built-in panel
-(benmyles/olo#27: udev's `OLO_CONNECTOR` and `OLO_INTERNAL`). Two patches remain:
+**Olo** (`patches/`):
 
 1. `0001`: `~/.config/olo/never-lock` makes `lock_screen()` do nothing, which
-   covers every way Olo locks: before sleep (closing the lid), logind's Lock,
-   display off, being away, the screen saver, the power button, and relocking
-   after a restart. `just auto-lock off` creates it. A lock can't be undone
-   on the Thor without a keyboard. (Upstream, benmyles/olo#31 adds a
-   Preferences ▸ Security option for this instead; it isn't merged yet.)
-2. `0002`: the bottom screen's brightness goes through ArmadaOS's
-   `armada-control`, which re-applies its saved bottom-screen brightness every
-   2 s and so undoes Olo's own write. A backlight whose udev record has
-   `OLO_BRIGHTNESS_HELPER` is set by running that program with `sudo -n`
-   (`/etc/olo/olo-bottom-brightness RAW MAX`), which asks armada-control and
-   so also saves it for Plasma and Game Mode. This shells out to a system
-   service, so it stays local.
+   covers every way Olo locks. Olo's own setting ("never lock by itself")
+   leaves locking by hand, by logind and after a restart. `just auto-lock off`
+   sets both. A lock can't be undone on the Thor without a keyboard.
+2. `0002`: ArmadaOS's `armada-control` re-applies its saved bottom-screen
+   brightness every 2 s, so Olo sets that one through
+   `/etc/olo/olo-bottom-brightness` (udev's `OLO_BRIGHTNESS_HELPER`, run with
+   `sudo -n`). It asks armada-control, which also saves it for Plasma and Game
+   Mode.
 
-`files/udev/72-olo-thor-backlight.rules` gives each backlight its panel
-(`OLO_CONNECTOR`), marks the top screen as the one the brightness keys drive
-(`OLO_INTERNAL`), and names the helper for the bottom one.
+Olo has since taken in what earlier patches here did: building on aarch64,
+touch on two screens (`WL_OUTPUT`), a backlight for each panel
+(`OLO_CONNECTOR`, `OLO_INTERNAL`; the udev rules for those are still ours),
+and two fixes for external displays:
+
+- The pointer was hidden over most of the display, because the cursor plane
+  was stacked under the desktop
+  ([benmyles/olo#119](https://github.com/benmyles/olo/pull/119)).
+  `just test-cursor` checks it.
+- The display stayed dark unless Olo was started from Game Mode, because of a
+  leftover gamma table
+  ([benmyles/olo#120](https://github.com/benmyles/olo/pull/120)).
 
 **libghostty-vt**: Olo vendors no aarch64 glibc build of it, and Zig can't
 build it on the Thor. LLVM takes the Snapdragon's Cortex-X3 for a core with
@@ -86,8 +86,7 @@ caches it in `.build/`, and uploads it. The target is generic ARMv8.
   win4wine's does). It sets autologin to Olo, logs Plasma out properly (or
   restarts SDDM), and if Olo isn't up within a minute, returns to Armada
   Desktop.
-- `/etc/udev/rules.d/71-olo-thor-touch.rules`: `WL_OUTPUT` for each panel, which
-  Olo reads to send a panel's touches to its display
+- `/etc/udev/rules.d/71-olo-thor-touch.rules`: `WL_OUTPUT` for each panel
   (`top_touchscreen` is DSI-2, `bottom_touchscreen` DSI-1), plus Olo's own
   three udev rules.
 - Display layout (`tools/olo-displays.py`): both panels landscape, as Plasma

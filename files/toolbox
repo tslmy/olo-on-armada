@@ -1,0 +1,13 @@
+#!/bin/bash
+# Stands in for `toolbox` while Olo's tools/install-session.sh runs
+# (olo-on-armada's install.sh puts it first on PATH): `toolbox run -c BOX CMD`
+# runs in the distrobox of that name. install-session.sh refuses to run
+# inside a container, and Olo's own setup.sh would layer packages on the OS
+# image. The layout lint is for developing Olo: a debug build of its own
+# (~8 GB), skipped.
+set -euo pipefail
+[[ ${1:-} == run && ${2:-} == -c && $# -ge 4 ]] || { echo "toolbox stand-in: only 'run -c BOX CMD'" >&2; exit 2; }
+box=$3
+shift 3
+[[ "$*" != */tools/hooks/ui-lint ]] || exit 0
+exec distrobox enter "$box" -- "$@"

@@ -8,7 +8,7 @@ default:
 
 # Syntax checks. Needs no handheld.
 check:
-    bash -n install.sh tools/remote.sh tools/build-ghostty-vt.sh files/bin/switch-to-olo files/bin/olo-session-once files/olo-switch-worker
+    bash -n install.sh tools/remote.sh tools/build-ghostty-vt.sh files/bin/switch-to-olo files/bin/olo-session-once files/olo-switch-worker files/toolbox
     python3 -B -c 'import ast, sys; [ast.parse(open(f).read(), f) for f in sys.argv[1:]]' tools/*.py
 
 # libghostty-vt for aarch64, built here (Zig can't build it on the Thor).
@@ -57,6 +57,10 @@ test-touch: _upload
 # The controller as a mouse in a running Olo session. Uses sudo; hands off.
 test-gamepad: _upload
     tools/remote.sh 'sudo python3 -B ~/.local/share/olo-on-armada/tools/gamepad-test.py'
+
+# The pointer shows all over an external display, in a running Olo session. Uses sudo; hands off, ~1 min.
+test-cursor output="DP-1": _upload
+    tools/remote.sh 'sudo python3 -B ~/.local/share/olo-on-armada/tools/cursor-test.py {{output}}'
 
 test: test-touch test-gamepad
 

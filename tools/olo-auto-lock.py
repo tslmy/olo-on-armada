@@ -15,8 +15,8 @@ import os
 import socket
 import sys
 
-WANT = {'off': {'power': {'lock_on_display_off': False, 'lock_when_away_seconds': 0}, 'screen_saver': {'lock': False}},
-        'on': {'power': {'lock_on_display_off': True}}}
+WANT = {'off': {'power': {'lock_on_display_off': False, 'lock_when_away_seconds': 0}, 'screen_saver': {'lock': False}, 'security': {'never_lock_by_itself': True}},
+        'on': {'power': {'lock_on_display_off': True}, 'security': {'never_lock_by_itself': False}}}
 
 
 def ipc(path, request):
