@@ -50,20 +50,19 @@ automatically and never shows a session menu, so this launcher is the way in.
    `/etc/olo/olo-bottom-brightness` (udev's `OLO_BRIGHTNESS_HELPER`, run with
    `sudo -n`). It asks armada-control, which also saves it for Plasma and Game
    Mode.
-3. `0003`: the pointer on an external display. Planes keep the stacking order
-   (`zpos`) the last session gave them, and Olo never set it. The desktop's
-   plane was left at 255 and the cursor plane at 0, so the pointer was under the
-   desktop wherever the 512x512 cursor plane fits on the display: all but the
-   right and bottom edges, where Olo draws the pointer into the frame instead.
-   Now each commit puts the cursor plane on top. `just test-cursor` checks it.
-4. `0004`: an external display that stayed dark unless Olo was started from
-   Game Mode. A gamma table left on its CRTC needs colour hardware, which the
-   Thor's mixers for external displays lack, so its mode was refused. Olo now
-   clears leftover colour tables when it takes the displays over.
 
 Olo has since taken in what earlier patches here did: building on aarch64,
-touch on two screens (`WL_OUTPUT`), and a backlight for each panel
-(`OLO_CONNECTOR`, `OLO_INTERNAL`). The udev rules for those are still ours.
+touch on two screens (`WL_OUTPUT`), a backlight for each panel
+(`OLO_CONNECTOR`, `OLO_INTERNAL`; the udev rules for those are still ours),
+and two fixes for external displays:
+
+- The pointer was hidden over most of the display, because the cursor plane
+  was stacked under the desktop
+  ([benmyles/olo#119](https://github.com/benmyles/olo/pull/119)).
+  `just test-cursor` checks it.
+- The display stayed dark unless Olo was started from Game Mode, because of a
+  leftover gamma table
+  ([benmyles/olo#120](https://github.com/benmyles/olo/pull/120)).
 
 **libghostty-vt**: Olo vendors no aarch64 glibc build of it, and Zig can't
 build it on the Thor. LLVM takes the Snapdragon's Cortex-X3 for a core with
